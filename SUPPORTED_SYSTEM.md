@@ -25,3 +25,15 @@
 \* The current version of Notepad++ built by GCC can be run under Vista & Server 2008
 
 *Note that the list is meant for the last SP of each version*
+
+## macOS (ARM) Support
+
+| Platform                | Status                   |
+|-------------------------|--------------------------|
+| **macOS 12+ (ARM64)**   | Experimental (Cocoa port)|
+| **macOS 12+ (x86_64)**  | Experimental (Cocoa port)|
+
+The macOS port is based on the native Cocoa framework and uses the
+[Scintilla Cocoa backend](scintilla/cocoa/).  See [BUILD.md](BUILD.md) for
+build instructions.  This port is considered **experimental** — the full
+feature set of the Windows version is not yet available on macOS.

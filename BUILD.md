@@ -1,5 +1,89 @@
 # Building Notepad++
 
+## macOS (ARM / Apple Silicon)
+
+The macOS port uses a dedicated Cocoa-based frontend located in
+[`PowerEditor/macos/`](PowerEditor/macos/) and targets **macOS 12+** with
+Apple Silicon (`arm64`) by default.  An Intel (`x86_64`) slice and a universal
+binary can also be produced (see below).
+
+### Prerequisites
+
+| Requirement | Minimum version | How to install |
+|---|---|---|
+| macOS | 12 (Monterey) | — |
+| Xcode command-line tools | 14 | `xcode-select --install` |
+| CMake | 3.21 | `brew install cmake` |
+| Ninja *(optional but recommended)* | 1.11 | `brew install ninja` |
+
+### Build `NotepadPlusPlus.app` for ARM64
+
+```bash
+# From the repository root:
+mkdir build-macos-arm && cd build-macos-arm
+
+cmake -G Ninja \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_OSX_ARCHITECTURES=arm64 \
+      -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 \
+      ../PowerEditor/macos
+
+ninja
+```
+
+The output `NotepadPlusPlus.app` bundle is placed directly in
+`build-macos-arm/`.  Double-click to run, or:
+
+```bash
+open NotepadPlusPlus.app
+```
+
+### Build for Intel (x86_64)
+
+```bash
+mkdir build-macos-x86 && cd build-macos-x86
+
+cmake -G Ninja \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_OSX_ARCHITECTURES=x86_64 \
+      -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 \
+      ../PowerEditor/macos
+
+ninja
+```
+
+### Build a Universal Binary (arm64 + x86_64)
+
+```bash
+# Build each architecture separately, then combine with lipo:
+mkdir build-macos-arm && cd build-macos-arm
+cmake -G Ninja -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_OSX_ARCHITECTURES=arm64 ../PowerEditor/macos && ninja
+cd ..
+
+mkdir build-macos-x86 && cd build-macos-x86
+cmake -G Ninja -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_OSX_ARCHITECTURES=x86_64 ../PowerEditor/macos && ninja
+cd ..
+
+# Combine the two binaries into a fat/universal binary:
+lipo -create \
+     build-macos-arm/NotepadPlusPlus.app/Contents/MacOS/NotepadPlusPlus \
+     build-macos-x86/NotepadPlusPlus.app/Contents/MacOS/NotepadPlusPlus \
+     -output build-macos-arm/NotepadPlusPlus.app/Contents/MacOS/NotepadPlusPlus
+
+lipo -archs build-macos-arm/NotepadPlusPlus.app/Contents/MacOS/NotepadPlusPlus
+# → arm64 x86_64
+```
+
+### Continuous Integration
+
+macOS ARM builds run automatically via the
+[`CI_build_macos`](.github/workflows/CI_build_macos.yml) workflow on every
+push and pull request.
+
+---
+
 ## Microsoft Visual Studio
 
 **Pre-requisites:**
