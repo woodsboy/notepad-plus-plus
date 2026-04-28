@@ -156,6 +156,15 @@ PowerEditor/bin/SourceCodePro-Regular.ttf
 *.zip
 
 #-------------------------------------------------------------------------------
+# macOS ARM build output directories
+
+build-macos*/
+_build_macos*/
+_build_arm64*/
+_build_x86_64*/
+_build_universal*/
+
+#-------------------------------------------------------------------------------
 # MinGW-w64 GCC
 
 bin.*

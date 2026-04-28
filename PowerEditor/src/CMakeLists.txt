@@ -7,9 +7,27 @@
 #   not optimal.
 #
 
-cmake_minimum_required(VERSION 3.10)
+cmake_minimum_required(VERSION 3.21)
 
 PROJECT(Notepad++)
+
+# ---------------------------------------------------------------------------
+# macOS / ARM build: delegate to the dedicated macOS CMakeLists.txt.
+# Users should normally run cmake from PowerEditor/macos/ directly, but
+# if they accidentally invoke this file on Apple hardware we redirect them.
+# ---------------------------------------------------------------------------
+if(APPLE)
+    message(STATUS "")
+    message(STATUS "Apple platform detected.")
+    message(STATUS "Delegating to PowerEditor/macos/CMakeLists.txt …")
+    message(STATUS "  cmake -G Ninja -DCMAKE_BUILD_TYPE=Release \\")
+    message(STATUS "        -DCMAKE_OSX_ARCHITECTURES=arm64 \\")
+    message(STATUS "        -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 \\")
+    message(STATUS "        ../PowerEditor/macos")
+    message(FATAL_ERROR
+        "This CMakeLists.txt targets Windows only.\n"
+        "For macOS (ARM or x86_64) use PowerEditor/macos/CMakeLists.txt.")
+endif()
 
 SET(projIncludDir	../../scintilla/include/
 					../../lexilla/include/

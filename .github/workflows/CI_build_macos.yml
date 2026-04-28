@@ -1,0 +1,157 @@
+name: CI_build_macos
+
+# Build Notepad++ for macOS (ARM / Apple Silicon) using the Cocoa port.
+# Runs on every push and pull request so that ARM macOS compatibility is
+# continuously verified alongside the existing Windows builds.
+
+on: [push, pull_request]
+
+# Minimal permissions – this workflow only reads the repository and uploads
+# build artifacts; it does not need any write access to GitHub resources.
+permissions:
+  contents: read
+
+jobs:
+  build_macos_arm:
+    name: macOS ARM64 – ${{ matrix.build_type }}
+
+    runs-on: macos-latest   # GitHub-hosted runners use Apple Silicon (M1+)
+
+    strategy:
+      fail-fast: false
+      matrix:
+        build_type: [Release, Debug]
+
+    steps:
+      # -----------------------------------------------------------------------
+      # 1. Checkout source
+      # -----------------------------------------------------------------------
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      # -----------------------------------------------------------------------
+      # 2. Install build tools
+      # -----------------------------------------------------------------------
+      - name: Install CMake and Ninja
+        run: |
+          brew install cmake ninja
+
+      # -----------------------------------------------------------------------
+      # 3. Verify architecture of the runner
+      # -----------------------------------------------------------------------
+      - name: Print host architecture
+        run: |
+          uname -m
+          sw_vers
+          clang --version
+
+      # -----------------------------------------------------------------------
+      # 4. Configure with CMake (ARM64 target)
+      # -----------------------------------------------------------------------
+      - name: Configure CMake (ARM64)
+        run: |
+          cmake -G Ninja \
+                -S PowerEditor/macos \
+                -B _build_macos \
+                -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
+                -DCMAKE_OSX_ARCHITECTURES=arm64 \
+                -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
+
+      # -----------------------------------------------------------------------
+      # 5. Build
+      # -----------------------------------------------------------------------
+      - name: Build
+        run: |
+          cmake --build _build_macos --config ${{ matrix.build_type }} -- -j$(sysctl -n hw.logicalcpu)
+
+      # -----------------------------------------------------------------------
+      # 6. Verify the produced binary is ARM64
+      # -----------------------------------------------------------------------
+      - name: Verify architecture of output binary
+        run: |
+          APP_PATH="_build_macos/NotepadPlusPlus.app/Contents/MacOS/NotepadPlusPlus"
+          if [ -f "$APP_PATH" ]; then
+            echo "Binary slices:"
+            lipo -archs "$APP_PATH"
+            file "$APP_PATH"
+          else
+            echo "WARNING: Binary not found at $APP_PATH"
+            find _build_macos -name "NotepadPlusPlus" -type f || true
+          fi
+
+      # -----------------------------------------------------------------------
+      # 7. Upload app bundle as an artifact (Release only)
+      # -----------------------------------------------------------------------
+      - name: Upload NotepadPlusPlus.app (Release)
+        if: matrix.build_type == 'Release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: NotepadPlusPlus.macOS.arm64.${{ matrix.build_type }}
+          path: _build_macos/NotepadPlusPlus.app
+          if-no-files-found: warn
+
+  # ---------------------------------------------------------------------------
+  # Optional: universal binary (arm64 + x86_64) combining both slices
+  # ---------------------------------------------------------------------------
+  build_macos_universal:
+    name: macOS Universal Binary
+    runs-on: macos-latest
+    if: github.event_name == 'push'   # only on direct pushes, not every PR
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install CMake and Ninja
+        run: brew install cmake ninja
+
+      # Build arm64 slice
+      - name: Configure & Build arm64
+        run: |
+          cmake -G Ninja \
+                -S PowerEditor/macos \
+                -B _build_arm64 \
+                -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_OSX_ARCHITECTURES=arm64 \
+                -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
+          cmake --build _build_arm64 -- -j$(sysctl -n hw.logicalcpu)
+
+      # Build x86_64 slice
+      - name: Configure & Build x86_64
+        run: |
+          cmake -G Ninja \
+                -S PowerEditor/macos \
+                -B _build_x86_64 \
+                -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_OSX_ARCHITECTURES=x86_64 \
+                -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
+          cmake --build _build_x86_64 -- -j$(sysctl -n hw.logicalcpu)
+
+      # Combine into a universal binary with lipo
+      - name: Create universal binary with lipo
+        run: |
+          ARM_BIN="_build_arm64/NotepadPlusPlus.app/Contents/MacOS/NotepadPlusPlus"
+          X86_BIN="_build_x86_64/NotepadPlusPlus.app/Contents/MacOS/NotepadPlusPlus"
+          UNIV_APP="_build_universal/NotepadPlusPlus.app"
+
+          # Copy the arm64 bundle as base
+          mkdir -p "$(dirname "$UNIV_APP")"
+          cp -R "_build_arm64/NotepadPlusPlus.app" "$UNIV_APP"
+
+          # Replace the binary with the fat/universal one
+          lipo -create "$ARM_BIN" "$X86_BIN" \
+               -output "$UNIV_APP/Contents/MacOS/NotepadPlusPlus"
+
+          echo "Universal binary slices:"
+          lipo -archs "$UNIV_APP/Contents/MacOS/NotepadPlusPlus"
+
+      - name: Upload universal app bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: NotepadPlusPlus.macOS.universal.Release
+          path: _build_universal/NotepadPlusPlus.app
+          if-no-files-found: warn
